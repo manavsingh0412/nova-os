@@ -13,7 +13,7 @@ import { getPiperStatus, synthesizeWithPiper, warmPiper } from './lib/piper.mjs'
 import { searchGithubRepos, evaluateRepoForNova, listProposals, saveProposalDecision } from './lib/scout.mjs';
 import { listProposals as listRunnerProposals, proposeCommand, denyProposal, approveAndRunProposal, cancelActiveCommand } from './lib/runner.mjs';
 import { createPlan, executePlan } from './lib/planner.mjs';
-import { getOpenskyStatus, launchOpenskyDesktop, runOpenskyTask, cancelOpenskyTask } from './lib/opensky.mjs';
+import { getOpenskyStatus, setOpenskyAutoRun, launchOpenskyDesktop, runOpenskyTask, cancelOpenskyTask } from './lib/opensky.mjs';
 import { listSkills, routeAndExecute } from './lib/skills.mjs';
 
 loadConfig();
@@ -475,6 +475,12 @@ async function handleApi(req, res, url) {
   // Opensky (saadkamal/opensky, MIT) open-source Skydive alternative bridge
   if (method === 'GET' && p === '/api/opensky') {
     return sendJson(res, 200, getOpenskyStatus());
+  }
+
+  if (method === 'POST' && p === '/api/opensky/mode') {
+    const body = await readBody(req);
+    const autoRun = setOpenskyAutoRun(body.autoRun);
+    return sendJson(res, 200, { ok: true, autoRun });
   }
 
   if (method === 'POST' && p === '/api/opensky/launch') {

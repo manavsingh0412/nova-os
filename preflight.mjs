@@ -244,7 +244,8 @@ try {
     assert.equal(clean.find((s) => s.tool === 'runner_propose').requiresApproval, true);
   });
 
-  await test('Opensky bridge enforces approval gate and never leaks API keys', async () => {
+  await test('Opensky bridge enforces approval gate, friendly mouse pause, and never leaks keys', async () => {
+    const { parseOpenskyOutput, runOpenskyTask } = await import('./lib/opensky.mjs');
     const r = await fetch(`${base}/api/opensky`);
     assert.equal(r.status, 200);
     const body = await r.text();
@@ -255,6 +256,10 @@ try {
       body: JSON.stringify({ request: 'open downloads', approved: false }),
     });
     assert.equal(unapproved.status, 403);
+    const paused = parseOpenskyOutput('{"type":"error","message":"Paused · You took control"}\n');
+    assert.ok(paused.error.toLowerCase().includes('mouse moved'));
+    const blocked = await runOpenskyTask('pay my credit card bill');
+    assert.equal(blocked.blocked, true);
   });
 
   await test('Skill & Tool Router lists skills and fast-routes safely', async () => {

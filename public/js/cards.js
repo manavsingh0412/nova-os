@@ -653,8 +653,8 @@ export async function showOpenskyCard(initialRequest = '') {
       body: JSON.stringify({ request: req, approved: true }),
     });
     const j = await r.json();
-    msgEl.textContent = j.ok ? `Done (${j.model}, ${j.ms} ms).` : (j.error || `Exited with code ${j.exitCode}.`);
-    const text = [j.stdout, j.stderr].filter(Boolean).join('\n--- stderr ---\n');
+    msgEl.textContent = j.ok ? `Done (${j.model}, ${j.ms} ms): ${j.summary || 'Complete.'}` : (j.error || j.summary || `Exited with code ${j.exitCode}.`);
+    const text = j.summary || j.error || [j.stdout, j.stderr].filter(Boolean).join('\n--- stderr ---\n');
     if (text) {
       outEl.style.display = 'block';
       outEl.textContent = text;

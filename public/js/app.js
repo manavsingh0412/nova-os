@@ -30,6 +30,13 @@ const brainSelect = document.getElementById('brainSelect');
 const brainHint = document.getElementById('brainHint');
 const dspToggleBtn = document.getElementById('dspToggleBtn');
 const muteToggleBtn = document.getElementById('muteToggleBtn');
+const openskyAutoBtn = document.getElementById('openskyAutoBtn');
+let _openskyAuto = false;
+
+const FILLER_THINK = ['Hold on, checking on that.', 'Give me a second.', 'One sec, let me think.'];
+const FILLER_TOOL = ['Yo, hold up — let me check.', 'On it, pulling that up.', 'Give me one sec, checking now.'];
+const FILLER_OPENSKY = ['On it — firing up Opensky. Hands off the mouse for a sec.', 'Got it, running that with Opensky now.'];
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 let _config = null;
 let _stage = 'orb';
@@ -261,7 +268,33 @@ async function ask(rawText) {
     }
   }
 
-  // Fallback to single-door askBrain() via /api/chat
+  // Response-first priority: instant natural ack so you never stare at silence!
+  const lowProbe = text.toLowerCase();
+  const isOpenskyLike = /\b(open|launch|click|scroll|type|folder|downloads|documents|desktop|notepad|calculator|opensky)\b/i.test(lowProbe);
+  const isToolLike = /\b(github|repo|news|headline|feed|ram|cpu|vitals|remember|note|memory|sim|invoice)\b/i.test(lowProbe);
+  const immediateAck = isOpenskyLike && _openskyAuto
+    ? pick(FILLER_OPENSKY)
+    : (isToolLike ? pick(FILLER_TOOL) : null);
+
+  let fillerTimer = null;
+  let ackSpoken = false;
+  if (immediateAck) {
+    showCaption(immediateAck, 12000);
+    speak(immediateAck);
+    ackSpoken = true;
+  } else {
+    showCaption('Checking…', 12000);
+    fillerTimer = setTimeout(() => {
+      if (!ackSpoken) {
+        const line = pick(FILLER_THINK);
+        showCaption(line, 12000);
+        speak(line);
+        ackSpoken = true;
+      }
+    }, 1050);
+  }
+
+  // Fallback to single-door Skill & Tool Router via /api/chat
   setStatus('thinking', 'THINKING', 0.4);
   try {
     const res = await fetch('/api/chat', {
@@ -269,6 +302,7 @@ async function ask(rawText) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: text, history: _history.slice(-8) }),
     });
+    clearTimeout(fillerTimer);
     const data = await res.json();
     setStatus('idle', 'STANDBY', 0);
     if (!data.ok) {
@@ -291,6 +325,7 @@ async function ask(rawText) {
       showPlannerCard(data.pendingAction.goal || text);
     }
   } catch (err) {
+    clearTimeout(fillerTimer);
     setStatus('error', 'OFFLINE', 0);
     reply(`Could not reach local N.O.V.A. server: ${err.message}`, { error: true });
   }
@@ -435,6 +470,21 @@ muteToggleBtn.addEventListener('click', () => {
   muteToggleBtn.textContent = `Audio Output: ${isMuted() ? 'MUTED' : 'ON'}`;
 });
 
+openskyAutoBtn?.addEventListener('click', async () => {
+  const next = !_openskyAuto;
+  const r = await fetch('/api/opensky/mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ autoRun: next }),
+  });
+  const j = await r.json();
+  _openskyAuto = Boolean(j.autoRun);
+  openskyAutoBtn.textContent = `Opensky Auto-Run: ${_openskyAuto ? 'ON' : 'OFF'}`;
+  showCaption(_openskyAuto
+    ? 'Opensky Auto-Run ON — N.O.V.A. controls desktop straight from chat (hands off mouse while acting).'
+    : 'Opensky Auto-Run OFF — asks for approval before desktop actions.');
+});
+
 gestureBtn.addEventListener('click', async () => {
   if (gestureBtn.classList.contains('active')) {
     stopGestures();
@@ -490,6 +540,11 @@ addEventListener('message', (e) => {
 (async () => {
   await refreshConfig();
   await refreshMemories();
+  try {
+    const os = await (await fetch('/api/opensky')).json();
+    _openskyAuto = Boolean(os.autoRun);
+    if (openskyAutoBtn) openskyAutoBtn.textContent = `Opensky Auto-Run: ${_openskyAuto ? 'ON' : 'OFF'}`;
+  } catch {}
   stageFrame.addEventListener('load', () => {
     postStage({ palette: _palette, memories: _memories, state: 'idle' });
   });
