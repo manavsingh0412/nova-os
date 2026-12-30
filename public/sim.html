@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N.O.V.A. — Sealed Simulation Lab</title>
+  <style>
+    :root { --accent: #22d3ee; --bg: #07080a; --panel: #0d1016; --border: rgba(255,255,255,0.1); --text: #ededef; --muted: #8a919e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; height: 100vh; display: grid; grid-template-columns: 310px 1fr; overflow: hidden; }
+    aside { background: var(--panel); border-right: 1px solid var(--border); padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+    h1 { margin: 0; font-size: 14px; letter-spacing: 0.14em; color: var(--accent); }
+    .badge { font-size: 10px; font-family: ui-monospace, monospace; color: #34d399; border: 1px solid rgba(52,211,153,0.35); background: rgba(52,211,153,0.08); padding: 4px 8px; border-radius: 6px; }
+    textarea, input { width: 100%; border-radius: 8px; border: 1px solid var(--border); background: #07090d; color: var(--text); font-size: 12px; padding: 8px; font-family: ui-monospace, monospace; }
+    textarea { min-height: 76px; resize: vertical; }
+    button { height: 34px; border-radius: 8px; border: 1px solid var(--accent); background: rgba(34,211,238,0.14); color: var(--accent); font-weight: 600; font-size: 12px; cursor: pointer; }
+    button.ghost { border-color: var(--border); background: transparent; color: var(--muted); }
+    .shelf-item { border: 1px solid var(--border); background: rgba(255,255,255,0.025); border-radius: 8px; padding: 8px; cursor: pointer; }
+    .shelf-item:hover { border-color: var(--accent); }
+    .shelf-item strong { display: block; font-size: 12px; }
+    .shelf-item small { color: var(--muted); font-family: ui-monospace, monospace; font-size: 10px; }
+    main { position: relative; display: flex; flex-direction: column; height: 100vh; }
+    .bar { height: 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-bottom: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+    iframe { flex: 1; width: 100%; border: 0; background: #050608; }
+    .caption { padding: 7px 14px; border-top: 1px solid var(--border); font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); min-height: 30px; background: #0a0d12; }
+    @media (max-width: 760px) { body { grid-template-columns: 1fr; } aside { max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--border); } }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>SEALED SIM LAB</h1>
+    <div class="badge">SANDBOX: allow-scripts &middot; CSP: connect-src 'none'</div>
+    <textarea id="promptIn" placeholder="Describe an interactive simulation (e.g. double pendulum, orbital gravity, wave interference)…"></textarea>
+    <button id="buildBtn" type="button">Build New Simulation</button>
+    <div style="display:flex;gap:6px;">
+      <input id="editIn" placeholder="Edit current sim…">
+      <button id="editBtn" class="ghost" type="button" style="white-space:nowrap;padding:0 10px;">Edit</button>
+    </div>
+    <div id="status" style="font-family:ui-monospace,monospace;font-size:10.5px;color:var(--muted);"></div>
+    <div style="font-size:10px;font-family:ui-monospace,monospace;color:var(--muted);letter-spacing:0.12em;margin-top:6px;">SHELF (SAVED LOCALLY)</div>
+    <div id="shelf" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </aside>
+  <main>
+    <div class="bar">
+      <span id="simTitle">No simulation loaded</span>
+      <span id="simModel"></span>
+    </div>
+    <!-- Strict sealed sandbox: no same-origin, no top-navigation, no popups, no network! -->
+    <iframe id="simFrame" sandbox="allow-scripts allow-pointer-lock" title="Sealed Simulation"></iframe>
+    <div class="caption" id="simCaption">Build or pick a saved simulation from the shelf.</div>
+  </main>
+  <script>
+    const simFrame = document.getElementById('simFrame');
+    const shelfEl = document.getElementById('shelf');
+    const statusEl = document.getElementById('status');
+    const simTitle = document.getElementById('simTitle');
+    const simModel = document.getElementById('simModel');
+    const simCaption = document.getElementById('simCaption');
+    let currentId = new URLSearchParams(location.search).get('id') || '';
+
+    function loadSim(sim) {
+      if (!sim) return;
+      currentId = sim.id;
+      simTitle.textContent = sim.title;
+      simModel.textContent = 'model: ' + (sim.model || 'unknown');
+      simFrame.src = '/sim/frame/' + encodeURIComponent(sim.id);
+      simCaption.textContent = 'Loaded inside sealed CSP iframe.';
+    }
+
+    async function refreshShelf() {
+      const r = await fetch('/api/sims');
+      const { sims = [] } = await r.json();
+      shelfEl.innerHTML = '';
+      if (!sims.length) {
+        shelfEl.innerHTML = '<small style="color:var(--muted);">Empty shelf — build your first sim above.</small>';
+        return;
+      }
+      for (const s of sims) {
+        const div = document.createElement('div');
+        div.className = 'shelf-item';
+        const strong = document.createElement('strong');
+        strong.textContent = s.title;
+        const small = document.createElement('small');
+        small.textContent = s.model || 'local';
+        div.append(strong, small);
+        div.onclick = () => loadSim(s);
+        shelfEl.append(div);
+      }
+      if (currentId) {
+        const found = sims.find((x) => x.id === currentId);
+        if (found) loadSim(found);
+      }
+    }
+
+    document.getElementById('buildBtn').onclick = async () => {
+      const prompt = document.getElementById('promptIn').value.trim();
+      if (!prompt) return;
+      statusEl.textContent = 'Generating simulation with active brain…';
+      const r = await fetch('/api/sims/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      });
+      const j = await r.json();
+      if (!j.ok) { statusEl.textContent = j.error || 'Build failed.'; return; }
+      statusEl.textContent = `Saved (${j.model}, ${j.ms} ms).`;
+      loadSim(j.sim);
+      refreshShelf();
+    };
+
+    document.getElementById('editBtn').onclick = async () => {
+      const instruction = document.getElementById('editIn').value.trim();
+      if (!currentId || !instruction) return;
+      statusEl.textContent = 'Applying validated find/replace edit…';
+      const r = await fetch('/api/sims/' + encodeURIComponent(currentId) + '/edit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instruction }),
+      });
+      const j = await r.json();
+      if (!j.ok) { statusEl.textContent = j.error || 'Edit failed.'; return; }
+      statusEl.textContent = `Updated (${j.model}, ${j.ms} ms).`;
+      loadSim(j.sim);
+      refreshShelf();
+    };
+
+    addEventListener('message', (e) => {
+      const d = e.data;
+      if (!d || !d.simEvent) return;
+      if (d.simEvent === 'caption') simCaption.textContent = d.text;
+      if (d.simEvent === 'readout') simCaption.textContent = `${d.label}: ${d.value}`;
+      if (d.simEvent === 'error') simCaption.textContent = 'Sandbox runtime error: ' + d.message;
+    });
+
+    refreshShelf();
+  </script>
+</body>
+</html>

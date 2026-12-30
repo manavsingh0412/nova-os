@@ -1,0 +1,25 @@
+# Secrets & local configuration (NEVER commit)
+config.json
+.env
+.env.*
+*.pem
+*.key
+
+# Personal data, memories, generated labs & invoices
+notes/captures/
+data/
+nova-lab/
+extensions/
+invoices/
+logs/
+*.log
+
+# Large local voice models (optional offline Piper ONNX)
+models/
+
+# Dependencies & build artifacts
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

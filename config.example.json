@@ -1,0 +1,119 @@
+{
+  "port": 4820,
+  "assistant_name": "N.O.V.A.",
+  "boot_brain": "freellmapi",
+  "persona": {
+    "tone": "calm, sharp, dry-witted personal AI companion (inspired by J.A.R.V.I.S.)",
+    "user_title": "",
+    "max_sentences": 3,
+    "timezone": "UTC"
+  },
+  "brains": {
+    "freellmapi": {
+      "label": "FreeLLMAPI (Auto)",
+      "spoken_name": "Free LLM Auto",
+      "spoken_names": ["free llm", "freellmapi", "auto", "free brain", "primary", "default"],
+      "swap_lines": ["Routing through Free LLM API now.", "Free LLM shelf engaged."],
+      "base_url": "http://127.0.0.1:31415/v1",
+      "model": "auto",
+      "api_key": "PUT_YOUR_FREELLMAPI_KEY_IN_CONFIG_JSON",
+      "vision": true,
+      "system_suffix": "Keep answers natural, human, crisp, and speakable — no markdown symbols or stage directions.",
+      "extra_body": {}
+    },
+    "freellmapi_fast": {
+      "label": "FreeLLMAPI (Fast)",
+      "spoken_name": "Fast Brain",
+      "spoken_names": ["fast", "fast brain", "quick", "speed"],
+      "swap_lines": ["Switching to the fast lane.", "Fast routing active."],
+      "base_url": "http://127.0.0.1:31415/v1",
+      "model": "auto:fast",
+      "api_key": "PUT_YOUR_FREELLMAPI_KEY_IN_CONFIG_JSON",
+      "vision": false,
+      "system_suffix": "Respond in one or two crisp spoken sentences.",
+      "extra_body": {}
+    },
+    "freellmapi_smart": {
+      "label": "FreeLLMAPI (Smart)",
+      "spoken_name": "Deep Thinker",
+      "spoken_names": ["smart", "deep", "smart brain", "genius", "heavy"],
+      "swap_lines": ["Bringing the heavy reasoning shelf online.", "Deep thinking engaged."],
+      "base_url": "http://127.0.0.1:31415/v1",
+      "model": "auto:smart",
+      "api_key": "PUT_YOUR_FREELLMAPI_KEY_IN_CONFIG_JSON",
+      "vision": true,
+      "system_suffix": "Think carefully, then answer concisely without reading your internal reasoning aloud.",
+      "extra_body": {}
+    },
+    "openrouter_free": {
+      "label": "OpenRouter (Free Tier)",
+      "spoken_name": "OpenRouter Free",
+      "spoken_names": ["openrouter", "open router", "router"],
+      "swap_lines": ["Switching over to OpenRouter's free shelf."],
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "google/gemini-2.0-flash-exp:free",
+      "api_key": "",
+      "vision": true,
+      "system_suffix": "",
+      "extra_body": {}
+    },
+    "groq": {
+      "label": "Groq (Free Tier)",
+      "spoken_name": "Groq",
+      "spoken_names": ["groq", "grock", "llama"],
+      "swap_lines": ["Groq engaged — brace for fast replies."],
+      "base_url": "https://api.groq.com/openai/v1",
+      "model": "llama-3.3-70b-versatile",
+      "api_key": "",
+      "vision": false,
+      "system_suffix": "",
+      "extra_body": {}
+    },
+    "gemini_free": {
+      "label": "Gemini Free (OpenAI-compat)",
+      "spoken_name": "Gemini Free",
+      "spoken_names": ["gemini", "google"],
+      "swap_lines": ["Gemini free tier online."],
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "model": "gemini-2.5-flash",
+      "api_key": "",
+      "vision": true,
+      "system_suffix": "",
+      "extra_body": {}
+    },
+    "ollama": {
+      "label": "Ollama (Local Offline)",
+      "spoken_name": "Local Ollama",
+      "spoken_names": ["local", "ollama", "offline", "qwen"],
+      "swap_lines": ["Going completely offline on local hardware, sir."],
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen3.5:4b",
+      "api_key": "ollama",
+      "vision": false,
+      "system_suffix": "Keep replies compact and practical.",
+      "extra_body": {}
+    }
+  },
+  "voice": {
+    "piper_model": "models/piper/en_GB-jarvis-high.onnx",
+    "piper_config": "models/piper/en_GB-jarvis-high.onnx.json",
+    "dsp_enabled": true,
+    "finish_ms": 900
+  },
+  "telegram": {
+    "enabled": false,
+    "bot_token": "",
+    "allowed_chat_id": ""
+  },
+  "hands": {
+    "enabled": false,
+    "max_steps": 12,
+    "max_seconds": 90,
+    "mouse_abort_px": 90,
+    "fake_mode": true
+  },
+  "optional_paths": {
+    "sculta_dir": "",
+    "gods_eye_url": ""
+  }
+}

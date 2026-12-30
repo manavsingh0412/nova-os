@@ -1,0 +1,15 @@
+{
+  "name": "nova-os",
+  "version": "1.0.0",
+  "description": "N.O.V.A. — Neural Operations & Virtual Assistant. A free ($0), modular, GitHub-ready personal AI assistant inspired by J.A.R.V.I.S. with 3D Orb & Humanoid Memory Vault GUI, FreeLLMAPI routing, Sealed Sim Lab, Eyes, and Hands.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "preflight": "node preflight.mjs",
+    "compare": "node compare.mjs"
+  }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N.O.V.A. — Jigsaw Proof Test</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #07080a; color: #ededef; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; }
+    h1 { margin: 0; font-size: 16px; letter-spacing: 0.14em; color: #22d3ee; }
+    p { margin: 0; color: #9ca3af; font-size: 13px; text-align: center; max-width: 480px; }
+    .board { display: grid; grid-template-columns: repeat(3, 86px); gap: 8px; padding: 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; background: #0d1016; }
+    .tile { width: 86px; height: 86px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 22px; cursor: pointer; user-select: none; border: 1px solid rgba(34,211,238,0.35); background: rgba(34,211,238,0.1); color: #22d3ee; }
+    .tile.selected { outline: 2px solid #ff5a36; background: rgba(255,90,54,0.16); color: #ff8a6b; }
+    .ok { color: #34d399; font-weight: 700; font-family: ui-monospace, monospace; }
+    button { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: transparent; color: #ededef; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>HANDS JIGSAW PROOF</h1>
+  <p>Click two tiles to swap them into order 1–9. Used to safely prove Screen Pointer &amp; Careful Driver accuracy before ever touching real apps.</p>
+  <div class="board" id="board"></div>
+  <div id="msg" class="ok"></div>
+  <button id="shuffleBtn" type="button">Shuffle</button>
+  <script>
+    const board = document.getElementById('board');
+    const msg = document.getElementById('msg');
+    let order = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let sel = null;
+
+    function shuffle() {
+      order = [2, 5, 1, 4, 9, 3, 7, 8, 6];
+      sel = null;
+      msg.textContent = '';
+      render();
+    }
+
+    function render() {
+      board.innerHTML = '';
+      order.forEach((n, idx) => {
+        const d = document.createElement('div');
+        d.className = 'tile' + (sel === idx ? ' selected' : '');
+        d.textContent = n;
+        d.onclick = () => {
+          if (sel === null) { sel = idx; render(); return; }
+          [order[sel], order[idx]] = [order[idx], order[sel]];
+          sel = null;
+          render();
+          if (order.every((v, i) => v === i + 1)) msg.textContent = 'SOLVED — CAREFUL DRIVER PROOF PASSED';
+        };
+        board.append(d);
+      });
+    }
+
+    document.getElementById('shuffleBtn').onclick = shuffle;
+    shuffle();
+  </script>
+</body>
+</html>

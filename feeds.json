@@ -1,0 +1,6 @@
+[
+  { "name": "Hacker News", "category": "tech", "url": "https://hnrss.org/frontpage" },
+  { "name": "BBC World", "category": "world", "url": "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { "name": "Ars Technica", "category": "tech", "url": "https://feeds.arstechnica.com/arstechnica/index" },
+  { "name": "NASA Breaking News", "category": "science", "url": "https://www.nasa.gov/news-release/feed/" }
+]
