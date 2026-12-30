@@ -273,6 +273,7 @@ try {
     assert.equal(fastSelectSkill('remember that I like cyan').skill, 'memory_save');
     assert.equal(fastSelectSkill('find github repos for local tts').skill, 'github_scout');
     assert.equal(fastSelectSkill('open the downloads folder').skill, 'opensky_task');
+    assert.equal(fastSelectSkill('do you have opensky or nah?').skill, 'chat');
     assert.equal(fastSelectSkill('tell me a short joke'), null);
   });
 

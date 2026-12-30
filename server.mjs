@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { ROOT, loadConfig, getConfig, getPublicConfig, scrubSecrets } from './lib/config.mjs';
-import { askBrain, getActiveBrainId, switchBrain, resetBrainToBoot, getBrainSpec } from './lib/brain.mjs';
+import { askBrain, getActiveBrainId, switchBrain, resetBrainToBoot, getBrainSpec, setSelfInfoProvider } from './lib/brain.mjs';
 import { reindexNotes, listMemories, addNote, searchNotes, deleteNote, getGraphData } from './lib/memory.mjs';
 import { SIM_CSP, listSims, getSim, findSimByQuery, saveSim, deleteSim, buildSimWithBrain, editSimWithBrain, wrapSimHtml } from './lib/simlab.mjs';
 import { fetchAllFeeds, loadFeedSources } from './lib/feeds.mjs';
@@ -19,6 +19,23 @@ import { listSkills, routeAndExecute } from './lib/skills.mjs';
 loadConfig();
 reindexNotes();
 resetBrainToBoot();
+
+// Give N.O.V.A. live, honest awareness of its own installed modules (including Opensky!).
+setSelfInfoProvider(() => {
+  const osSt = getOpenskyStatus();
+  const skillNames = listSkills().map((s) => `${s.id} (${s.risk})`).join(', ');
+  const openskyLine = osSt.cliInstalled || osSt.desktopInstalled
+    ? `Opensky (saadkamal/opensky, open-source alternative to OpenAI Skydive for desktop mouse/keyboard/window control) IS installed and wired to your active FreeLLMAPI brain. CLI v${osSt.cliVersion || 'unknown'}: ${osSt.cliInstalled ? 'installed' : 'not installed'}; Desktop app: ${osSt.desktopInstalled ? 'installed' : 'not installed'}; Auto-Run from chat: ${osSt.autoRun ? 'ON' : 'OFF (asks approval in Opensky card)'}.`
+    : 'Opensky (saadkamal/opensky, open-source Skydive alternative) is integrated as a bridge but not installed yet.';
+  return [
+    'Your real installed capabilities & live state (never deny these or claim you lack them):',
+    `- Active skills: ${skillNames}.`,
+    `- ${openskyLine}`,
+    `- Memory Vault: ${listMemories().length} Markdown notes in notes/.`,
+    `- Sealed Simulation Lab: ${listSims().length} saved simulations.`,
+    `- Running on FreeLLMAPI multi-provider routing via N.O.V.A. desktop/web app (local server port ${getConfig().port || 4820}).`,
+  ].join('\n');
+});
 
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const MIME = {
