@@ -13,6 +13,7 @@ import { getPiperStatus, synthesizeWithPiper, warmPiper } from './lib/piper.mjs'
 import { searchGithubRepos, evaluateRepoForNova, listProposals, saveProposalDecision } from './lib/scout.mjs';
 import { listProposals as listRunnerProposals, proposeCommand, denyProposal, approveAndRunProposal, cancelActiveCommand } from './lib/runner.mjs';
 import { createPlan, executePlan } from './lib/planner.mjs';
+import { getOpenskyStatus, launchOpenskyDesktop, runOpenskyTask, cancelOpenskyTask } from './lib/opensky.mjs';
 
 loadConfig();
 reindexNotes();
@@ -454,6 +455,30 @@ async function handleApi(req, res, url) {
   if (method === 'POST' && p === '/api/planner/run') {
     const body = await readBody(req);
     const out = await executePlan({ goal: body.goal || '', steps: body.steps || [], brainId: body.brainId || null });
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  // Opensky (saadkamal/opensky, MIT) open-source Skydive alternative bridge
+  if (method === 'GET' && p === '/api/opensky') {
+    return sendJson(res, 200, getOpenskyStatus());
+  }
+
+  if (method === 'POST' && p === '/api/opensky/launch') {
+    const out = launchOpenskyDesktop();
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (method === 'POST' && p === '/api/opensky/run') {
+    const body = await readBody(req);
+    if (body.approved !== true) {
+      return sendJson(res, 403, { ok: false, error: 'Explicit approval required before Opensky controls the desktop.' });
+    }
+    const out = await runOpenskyTask(body.request || body.prompt || '');
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (method === 'POST' && p === '/api/opensky/cancel') {
+    const out = cancelOpenskyTask();
     return sendJson(res, out.ok ? 200 : 400, out);
   }
 

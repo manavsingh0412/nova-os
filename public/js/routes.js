@@ -60,6 +60,10 @@ export function matchRoute(rawText) {
   if (m) return { type: 'open_scout', query: m[1].trim() };
   if (/^(?:open|show)\s+(?:repo\s+scout|github\s+scout|github\s+explorer)$/.test(low)) return { type: 'open_scout', query: '' };
 
+  if (/^(?:open|show|launch)\s+opensky$/.test(low)) return { type: 'open_opensky', request: '' };
+  m = clean.match(/^opensky[:\s]+(.+)$/i);
+  if (m) return { type: 'open_opensky', request: m[1].trim() };
+
   if (/^(?:open|show)\s+(?:task\s+loop|planner)$/.test(low)) return { type: 'open_planner', goal: '' };
   m = clean.match(/^plan[:\s]+(.+)$/i);
   if (m) return { type: 'open_planner', goal: m[1].trim() };

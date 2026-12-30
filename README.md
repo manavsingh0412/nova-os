@@ -22,6 +22,8 @@ It pairs an interactive **3D Neural Orb** and **Humanoid Sentinel** GUI (with pu
   - **World Briefing (`feeds.json`)**: Headlines-only RSS/Atom parser (never fetches full pages, HTML-escaped, `http/https` only).
   - **GitHub Repo Scout**: Explores public GitHub repos for potential new N.O.V.A. features, analyzes license & fit, and queues them for your explicit **Approve / Dismiss** — never clones or executes external code automatically.
   - **Approval-Gated Command Runner**: Sandboxed inside `extensions/<workspace>/` with `shell: false`, strict binary allow-list (`npm`, `python -m venv/pip`, `git clone https://github.com/...`, `node --version`), API keys stripped from env, and explicit **Approve & Run** receipts.
+  - **Opensky Integration (Open-Source Skydive)**: Bridges N.O.V.A. to [**Opensky**](https://github.com/saadkamal/opensky) (`--provider custom`) using your active FreeLLMAPI brain via `OPENSKY_CUSTOM_BASE_URL` / `OPENSKY_CUSTOM_API_KEY` strictly in-process, behind an explicit approval gate.
+  - **Standalone Desktop App Mode**: Includes `manifest.webmanifest`, `icon.svg`, and Windows windowless launcher (`NOVA.vbs` + `launch-nova.ps1`) to run N.O.V.A. in a borderless desktop app window (zero browser tabs/bar).
   - **$0 PDF Invoice Engine**: Editorial cream/emerald HTML & headless-Chrome PDF invoices with deterministic arithmetic recomputed in code (`INV-2026-001` ledger).
   - **Brain Scoreboard (`npm run compare`)**: Side-by-side comparison of any two configured brains.
   - **Optional Telegram Bot**: Free `@BotFather` hook for sending updates.
@@ -77,6 +79,7 @@ npm run preflight
 | --- | --- | --- |
 | [**OpenUltron**](https://github.com/codeWithNitish01/OpenUltron) by `codeWithNitish01` (built on Stanford's *OpenJarvis*) | Visual inspiration & foundation for the 3D Neural Orb and Humanoid Sentinel particle presence | Apache-2.0 |
 | [**FreeLLMAPI**](https://github.com/tashfeenahmed/freellmapi) by Tashfeen Ahmed | Default OpenAI-compatible free multi-provider LLM router (`auto` / `auto:fast` / `auto:smart`) | MIT |
+| [**Opensky**](https://github.com/saadkamal/opensky) by Saad Kamal | Optional open-source Skydive alternative integrated via `OPENSKY_CUSTOM_BASE_URL` (desktop control, approval-gated) | MIT |
 | **Volvex AI** (`ai-interactive-interface`) | Base off-thread MediaPipe hand-tracking helper (`public/js/tracking.js`, `public/v8hands/hand-worker.js`) | Free to use & modify for personal projects |
 | [**Google MediaPipe**](https://developers.google.com/mediapipe) (`@mediapipe/tasks-vision`) | Bundled Hand Landmarker WASM & task model in `public/vendor/` (unmodified) | Apache-2.0 ([notice](public/vendor/LICENSE-APACHE-2.0.txt)) |
 | [**Three.js**](https://threejs.org/) | WebGL 3D rendering for the Neural Orb, Humanoid Sentinel & Memory Vault | MIT |

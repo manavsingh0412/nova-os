@@ -10,7 +10,7 @@ import { inspectScreen, inspectCamera } from './eyes.js';
 import {
   closeCard, undoClipboard, showMemoryCard, showRememberForm,
   showClipboardCard, showFeedsCard, showInvoicesCard, showCompareCard,
-  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, esc,
+  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, esc,
 } from './cards.js';
 import { startGestures, stopGestures } from './gestures.js';
 
@@ -250,6 +250,8 @@ async function ask(rawText) {
         return;
       case 'open_scout':
         return showScoutCard(route.query || '');
+      case 'open_opensky':
+        return showOpenskyCard(route.request || '');
       case 'open_planner':
         return showPlannerCard(route.goal || '');
       case 'open_runner':
@@ -454,6 +456,7 @@ document.querySelectorAll('[data-action]').forEach((btn) => {
     if (a === 'compare') return showCompareCard(_config?.brains || []);
     if (a === 'hands') return showHandsCard();
     if (a === 'scout') return showScoutCard('');
+    if (a === 'opensky') return showOpenskyCard('');
     if (a === 'planner') return showPlannerCard('');
     if (a === 'runner') return showRunnerCard(null);
     if (a === 'puzzle') return window.open('/puzzle', '_blank', 'noopener');

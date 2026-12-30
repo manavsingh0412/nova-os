@@ -1,0 +1,17 @@
+{
+  "name": "N.O.V.A.",
+  "short_name": "N.O.V.A.",
+  "description": "Neural Operations & Virtual Assistant — free, local-first AI desktop companion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07080a",
+  "theme_color": "#07080a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

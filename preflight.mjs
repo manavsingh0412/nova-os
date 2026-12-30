@@ -244,6 +244,19 @@ try {
     assert.equal(clean.find((s) => s.tool === 'runner_propose').requiresApproval, true);
   });
 
+  await test('Opensky bridge enforces approval gate and never leaks API keys', async () => {
+    const r = await fetch(`${base}/api/opensky`);
+    assert.equal(r.status, 200);
+    const body = await r.text();
+    assert.ok(!body.includes('api_key'));
+    const unapproved = await fetch(`${base}/api/opensky/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: 'open downloads', approved: false }),
+    });
+    assert.equal(unapproved.status, 403);
+  });
+
   await test('Deterministic bare-phrase routes match cleanly', async () => {
     const { matchRoute } = await import('./public/js/routes.js');
     assert.equal(matchRoute('stop').type, 'interrupt');

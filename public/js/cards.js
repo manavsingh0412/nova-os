@@ -595,6 +595,78 @@ export async function showPlannerCard(initialGoal = '') {
   };
 }
 
+export async function showOpenskyCard(initialRequest = '') {
+  const st = await (await fetch('/api/opensky')).json();
+  openCard('OPENSKY (OPEN-SOURCE SKYDIVE)', `
+    <div class="warn-banner">Opensky controls your real desktop (mouse, keyboard, windows). Every task runs <strong>only after you approve</strong> — moving your mouse stops it immediately. Wired to your active brain: <strong>${esc(st.brainLabel || 'FreeLLMAPI')}</strong> (<code>${esc(st.brainModel || 'auto')}</code>).</div>
+    <div class="grid-2" style="margin-bottom:10px;">
+      <div class="item-card"><div class="muted">OPENSKY DESKTOP APP</div><div>${st.desktopInstalled ? 'Installed ✓ (' + esc(st.desktopPath) + ')' : 'Not installed'}</div></div>
+      <div class="item-card"><div class="muted">OPENSKY CLI (extensions/)</div><div>${st.cliInstalled ? 'Installed ✓ (v' + esc(st.cliVersion || '?') + ')' : 'Not cloned yet'}</div></div>
+    </div>
+    <div class="btn-row" style="margin-top:0;margin-bottom:12px;">
+      ${st.desktopInstalled ? '<button id="osLaunchBtn" class="btn-primary" type="button">Launch Opensky Desktop</button>' : `<a class="btn-ghost" style="display:inline-flex;align-items:center;text-decoration:none;" href="${esc(st.releaseUrl)}" target="_blank" rel="noopener noreferrer">Download Desktop (.exe)</a>`}
+      ${!st.cliInstalled ? '<button id="osQueueBtn" class="btn-primary" type="button">Queue CLI Clone in Runner</button>' : ''}
+    </div>
+    <label class="field-label">RUN ONE DESKTOP TASK (HEADLESS CLI — APPROVAL GATE)</label>
+    <input id="osReq" class="field-input" value="${esc(initialRequest)}" placeholder="e.g. open the downloads folder">
+    <div class="btn-row">
+      <button id="osRunBtn" class="btn-primary" type="button" ${st.cliInstalled ? '' : 'disabled'}>Approve &amp; Run via Opensky</button>
+      <button id="osCancelBtn" class="btn-ghost" type="button">Stop</button>
+    </div>
+    <div id="osMsg" class="muted" style="margin-top:8px;"></div>
+    <pre id="osOut" class="muted" style="margin-top:8px;white-space:pre-wrap;max-height:180px;overflow-y:auto;background:#07090d;padding:8px;border-radius:6px;display:none;"></pre>
+  `);
+
+  const msgEl = bodyEl().querySelector('#osMsg');
+  const outEl = bodyEl().querySelector('#osOut');
+
+  bodyEl().querySelector('#osLaunchBtn')?.addEventListener('click', async () => {
+    const j = await (await fetch('/api/opensky/launch', { method: 'POST' })).json();
+    msgEl.textContent = j.ok ? `Launched ${j.launched} wired to ${j.wiredBrain}.` : (j.error || 'Launch failed.');
+  });
+
+  bodyEl().querySelector('#osQueueBtn')?.addEventListener('click', async () => {
+    const r = await fetch('/api/runner/propose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Clone Opensky CLI (saadkamal/opensky)',
+        workspace: 'opensky',
+        bin: 'git',
+        args: ['clone', '--depth', '1', 'https://github.com/saadkamal/opensky.git', '.'],
+        reason: 'Install MIT-licensed Opensky CLI for N.O.V.A. desktop control.',
+      }),
+    });
+    const j = await r.json();
+    if (j.ok) showRunnerCard(null);
+    else msgEl.textContent = j.error || 'Could not queue clone.';
+  });
+
+  bodyEl().querySelector('#osRunBtn')?.addEventListener('click', async () => {
+    const req = bodyEl().querySelector('#osReq').value.trim();
+    if (!req) return;
+    msgEl.textContent = 'Running approved task through Opensky…';
+    outEl.style.display = 'none';
+    const r = await fetch('/api/opensky/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ request: req, approved: true }),
+    });
+    const j = await r.json();
+    msgEl.textContent = j.ok ? `Done (${j.model}, ${j.ms} ms).` : (j.error || `Exited with code ${j.exitCode}.`);
+    const text = [j.stdout, j.stderr].filter(Boolean).join('\n--- stderr ---\n');
+    if (text) {
+      outEl.style.display = 'block';
+      outEl.textContent = text;
+    }
+  });
+
+  bodyEl().querySelector('#osCancelBtn')?.addEventListener('click', async () => {
+    const j = await (await fetch('/api/opensky/cancel', { method: 'POST' })).json();
+    msgEl.textContent = j.ok ? 'Stopped Opensky task.' : (j.error || 'Nothing running.');
+  });
+}
+
 export function showHelpCard() {
   openCard('VOICE COMMANDS & ARCHITECTURE', `
     <p style="margin-top:0;">Zero keyboard shortcuts by design — control everything by voice, text, mouse, or hand gestures.</p>
