@@ -667,6 +667,23 @@ export async function showOpenskyCard(initialRequest = '') {
   });
 }
 
+export async function showSkillsCard() {
+  const { skills = [] } = await (await fetch('/api/skills')).json();
+  openCard(`SKILL & TOOL ROUTER (${skills.length})`, `
+    <div class="warn-banner">N.O.V.A. automatically picks the right skill for every message. <strong>SAFE</strong> skills run immediately with receipts; <strong>APPROVAL</strong> skills always pause for your click.</div>
+    ${skills.map((s) => `
+      <div class="item-card">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
+          <strong>${esc(s.name)} <span class="muted">(${esc(s.id)})</span></strong>
+          <span class="muted" style="color:${s.risk === 'safe' ? 'var(--ok)' : '#f59e0b'};">${esc(s.risk.toUpperCase())}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-2);margin:4px 0;">${esc(s.description)}</div>
+        <div class="muted">Use when: ${esc(s.whenToUse)}</div>
+      </div>
+    `).join('')}
+  `);
+}
+
 export function showHelpCard() {
   openCard('VOICE COMMANDS & ARCHITECTURE', `
     <p style="margin-top:0;">Zero keyboard shortcuts by design — control everything by voice, text, mouse, or hand gestures.</p>

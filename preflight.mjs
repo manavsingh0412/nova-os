@@ -257,6 +257,20 @@ try {
     assert.equal(unapproved.status, 403);
   });
 
+  await test('Skill & Tool Router lists skills and fast-routes safely', async () => {
+    const { fastSelectSkill } = await import('./lib/skills.mjs');
+    const r = await fetch(`${base}/api/skills`);
+    assert.equal(r.status, 200);
+    const { skills } = await r.json();
+    assert.ok(skills.length >= 10);
+    assert.equal(fastSelectSkill('what is my ram usage?').skill, 'vitals');
+    assert.equal(fastSelectSkill('show me the tech headlines').skill, 'rss_brief');
+    assert.equal(fastSelectSkill('remember that I like cyan').skill, 'memory_save');
+    assert.equal(fastSelectSkill('find github repos for local tts').skill, 'github_scout');
+    assert.equal(fastSelectSkill('open the downloads folder').skill, 'opensky_task');
+    assert.equal(fastSelectSkill('tell me a short joke'), null);
+  });
+
   await test('Deterministic bare-phrase routes match cleanly', async () => {
     const { matchRoute } = await import('./public/js/routes.js');
     assert.equal(matchRoute('stop').type, 'interrupt');

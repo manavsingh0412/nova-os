@@ -10,7 +10,7 @@ import { inspectScreen, inspectCamera } from './eyes.js';
 import {
   closeCard, undoClipboard, showMemoryCard, showRememberForm,
   showClipboardCard, showFeedsCard, showInvoicesCard, showCompareCard,
-  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, esc,
+  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, showSkillsCard, esc,
 } from './cards.js';
 import { startGestures, stopGestures } from './gestures.js';
 
@@ -275,9 +275,21 @@ async function ask(rawText) {
       reply(data.error || 'The brain could not respond right now.', { model: data.model, ms: data.ms, error: true });
       return;
     }
+    if (Array.isArray(data.memories)) {
+      _memories = data.memories;
+      postStage({ memories: _memories, activeTool: data.skillName || 'MEMORY VAULT' });
+    }
     _history.push({ role: 'user', content: text }, { role: 'assistant', content: data.text });
     if (_history.length > 20) _history = _history.slice(-20);
     reply(data.text, { model: data.model, ms: data.ms });
+    // If N.O.V.A.'s Skill Router picked an approval-gated or planner tool, open its card right away!
+    if (data.pendingAction?.type === 'opensky') {
+      showOpenskyCard(data.pendingAction.request || text);
+    } else if (data.pendingAction?.type === 'runner') {
+      showRunnerCard(null);
+    } else if (data.pendingAction?.type === 'planner') {
+      showPlannerCard(data.pendingAction.goal || text);
+    }
   } catch (err) {
     setStatus('error', 'OFFLINE', 0);
     reply(`Could not reach local N.O.V.A. server: ${err.message}`, { error: true });
@@ -456,6 +468,7 @@ document.querySelectorAll('[data-action]').forEach((btn) => {
     if (a === 'compare') return showCompareCard(_config?.brains || []);
     if (a === 'hands') return showHandsCard();
     if (a === 'scout') return showScoutCard('');
+    if (a === 'skills') return showSkillsCard();
     if (a === 'opensky') return showOpenskyCard('');
     if (a === 'planner') return showPlannerCard('');
     if (a === 'runner') return showRunnerCard(null);

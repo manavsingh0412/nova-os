@@ -14,6 +14,7 @@ import { searchGithubRepos, evaluateRepoForNova, listProposals, saveProposalDeci
 import { listProposals as listRunnerProposals, proposeCommand, denyProposal, approveAndRunProposal, cancelActiveCommand } from './lib/runner.mjs';
 import { createPlan, executePlan } from './lib/planner.mjs';
 import { getOpenskyStatus, launchOpenskyDesktop, runOpenskyTask, cancelOpenskyTask } from './lib/opensky.mjs';
+import { listSkills, routeAndExecute } from './lib/skills.mjs';
 
 loadConfig();
 reindexNotes();
@@ -141,6 +142,10 @@ async function handleApi(req, res, url) {
     return sendJson(res, result.ok ? 200 : 404, result);
   }
 
+  if (method === 'GET' && p === '/api/skills') {
+    return sendJson(res, 200, { skills: listSkills() });
+  }
+
   if (method === 'POST' && p === '/api/chat') {
     const body = await readBody(req);
     const prompt = String(body.prompt || body.message || '').trim();
@@ -148,15 +153,24 @@ async function handleApi(req, res, url) {
     const history = Array.isArray(body.history)
       ? body.history.slice(-10).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
       : [];
-    const messages = history.length ? [...history, { role: 'user', content: prompt }] : null;
-    const reply = await askBrain({
+    if (body.directChat === true) {
+      const messages = history.length ? [...history, { role: 'user', content: prompt }] : null;
+      const reply = await askBrain({
+        prompt,
+        messages,
+        brainId: body.brainId || null,
+        toneOverride: typeof body.toneOverride === 'string' ? body.toneOverride.slice(0, 160) : '',
+        maxTokens: Number(body.maxTokens) || 600,
+      });
+      return sendJson(res, reply.ok ? 200 : 502, reply);
+    }
+    const routed = await routeAndExecute({
       prompt,
-      messages,
+      history,
       brainId: body.brainId || null,
       toneOverride: typeof body.toneOverride === 'string' ? body.toneOverride.slice(0, 160) : '',
-      maxTokens: Number(body.maxTokens) || 600,
     });
-    return sendJson(res, reply.ok ? 200 : 502, reply);
+    return sendJson(res, routed.ok ? 200 : 502, routed);
   }
 
   // ONE Memory Door — writes real markdown in notes/captures/ and updates the live graph immediately.
