@@ -69,10 +69,7 @@ function bumpHudIdle() {
 }
 addEventListener('pointermove', bumpHudIdle, { passive: true });
 
-const FILLER_THINK = ['Hold on, checking on that.', 'Give me a second.', 'One sec, let me think.'];
-const FILLER_TOOL = ['Yo, hold up — let me check.', 'On it, pulling that up.', 'Give me one sec, checking now.'];
-const FILLER_OPENSKY = ['On it — firing up Opensky. Hands off the mouse for a sec.', 'Got it, running that with Opensky now.'];
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const SLOW_NOTICE_MS = 5000;
 
 let _config = null;
 let _stage = 'orb';
@@ -308,31 +305,13 @@ async function ask(rawText) {
     }
   }
 
-  // Response-first priority: instant natural ack so you never stare at silence!
+  // Instant visual feedback ONLY (no repetitive spoken filler before the real answer!).
   const lowProbe = text.toLowerCase();
   const isOpenskyLike = /\b(open|launch|click|scroll|type|folder|downloads|documents|desktop|notepad|calculator|opensky)\b/i.test(lowProbe);
-  const isToolLike = /\b(github|repo|repos|news|headline|headlines|feed|feeds|ram|cpu|vitals|remember|note|memory|memories|sim|simulation|build|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve|compare|brain|screen|camera|clipboard)\b/i.test(lowProbe);
-  const immediateAck = isOpenskyLike && _openskyAuto
-    ? pick(FILLER_OPENSKY)
-    : (isToolLike ? pick(FILLER_TOOL) : null);
-
-  let fillerTimer = null;
-  let ackSpoken = false;
-  if (immediateAck) {
-    showCaption(immediateAck, 12000);
-    speak(immediateAck);
-    ackSpoken = true;
-  } else {
-    showCaption('Checking…', 12000);
-    fillerTimer = setTimeout(() => {
-      if (!ackSpoken) {
-        const line = pick(FILLER_THINK);
-        showCaption(line, 12000);
-        speak(line);
-        ackSpoken = true;
-      }
-    }, 1050);
-  }
+  showCaption(isOpenskyLike && _openskyAuto ? 'Running via Opensky — hands off mouse…' : 'Thinking…', 15000);
+  const slowTimer = setTimeout(() => {
+    showCaption('Still working on that…', 15000);
+  }, SLOW_NOTICE_MS);
 
   // True SSE streaming path for fast conversational questions; tool router handles tool-hint prompts!
   const needsToolRouter = /\b(github|repo|repos|news|headline|headlines|briefing|feed|feeds|ram|cpu|vital|vitals|spec|specs|remember|memory|memories|note|notes|vault|sim|simulation|build|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve|compare|brain|screen|camera|clipboard)\b/i.test(lowProbe);
@@ -363,8 +342,7 @@ async function ask(rawText) {
             let ev;
             try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
             if (ev.type === 'delta' && ev.delta) {
-              clearTimeout(fillerTimer);
-              if (!liveText && ackSpoken) cut();
+              clearTimeout(slowTimer);
               liveText += ev.delta;
               showCaption(liveText, 12000);
             } else if (ev.type === 'done') {
@@ -372,7 +350,7 @@ async function ask(rawText) {
             }
           }
         }
-        clearTimeout(fillerTimer);
+        clearTimeout(slowTimer);
         setStatus('idle', 'STANDBY', 0);
         if (doneData && doneData.ok) {
           _history.push({ role: 'user', content: text }, { role: 'assistant', content: doneData.text });
@@ -392,7 +370,7 @@ async function ask(rawText) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: text, history: _history.slice(-8) }),
     });
-    clearTimeout(fillerTimer);
+    clearTimeout(slowTimer);
     const data = await res.json();
     setStatus('idle', 'STANDBY', 0);
     if (!data.ok) {
@@ -405,7 +383,6 @@ async function ask(rawText) {
     }
     _history.push({ role: 'user', content: text }, { role: 'assistant', content: data.text });
     if (_history.length > 20) _history = _history.slice(-20);
-    if (ackSpoken) cut();
 
     // One-shot ephemeral client capture/help (screen / camera / clipboard) — never saved to disk or history.
     if (data.clientAction === 'eyes_screen') {
@@ -451,7 +428,7 @@ async function ask(rawText) {
       showToolResultCard('compare', { prompt: text, results: data.results });
     }
   } catch (err) {
-    clearTimeout(fillerTimer);
+    clearTimeout(slowTimer);
     setStatus('error', 'OFFLINE', 0);
     reply(`Could not reach local N.O.V.A. server: ${err.message}`, { error: true });
   }
