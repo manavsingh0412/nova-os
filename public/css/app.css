@@ -187,9 +187,13 @@ html, body {
   letter-spacing: 0.04em;
   color: var(--accent);
   max-width: 240px;
-  white-space: nowrap;
+  overflow: hidden;
+}
+#modelText {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pill-btn {
   cursor: pointer;
@@ -385,6 +389,12 @@ html, body {
   margin-bottom: 4px;
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+}
+.feed-meta span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Live Caption Strip */
