@@ -274,7 +274,46 @@ try {
     assert.equal(fastSelectSkill('find github repos for local tts').skill, 'github_scout');
     assert.equal(fastSelectSkill('open the downloads folder').skill, 'opensky_task');
     assert.equal(fastSelectSkill('do you have opensky or nah?').skill, 'chat');
+    assert.equal(fastSelectSkill('build a physics sim').skill, 'sim_build');
+    assert.equal(fastSelectSkill('create an invoice for Acme').skill, 'invoice_create');
+    assert.equal(fastSelectSkill('ask both brains: hello').skill, 'compare_brains');
+    assert.equal(fastSelectSkill('inspect my screen').skill, 'eyes_screen');
+    assert.equal(fastSelectSkill('rewrite my clipboard').skill, 'clipboard_rewrite');
     assert.equal(fastSelectSkill('tell me a short joke'), null);
+  });
+
+  await test('Cluttered TOOLS button grid is gone from public/index.html', async () => {
+    const html = fs.readFileSync(new URL('./public/index.html', import.meta.url), 'utf8');
+    assert.ok(!html.includes('<div class="drawer-label">TOOLS</div>'), 'TOOLS drawer section still present');
+    for (const action of ['sim','invoices','evolve','runner','opensky','skills','puzzle','scout','planner','compare','hands','feeds','clip','eyes-screen','eyes-cam','remember']) {
+      assert.ok(!html.includes(`data-action="${action}"`), `TOOLS button data-action="${action}" still present`);
+    }
+  });
+
+  await test('Unified router exports bounded multi-step loop and executes safe tools', async () => {
+    const { routeAndExecute: rae, MAX_ROUTER_STEPS: maxSteps, SKILLS: skills } = await import('./lib/skills.mjs');
+    assert.equal(typeof rae, 'function');
+    assert.ok(Number.isInteger(maxSteps) && maxSteps >= 1 && maxSteps <= 4, `MAX_ROUTER_STEPS must be 1-4, got ${maxSteps}`);
+    const ids = skills.map((s) => s.id);
+    for (const id of ['chat','memory_search','memory_save','github_scout','rss_brief','vitals','sim_lookup','sim_build','invoice_status','invoice_create','compare_brains','eyes_screen','eyes_camera','clipboard_rewrite','opensky_task','runner_propose','self_evolve']) {
+      assert.ok(ids.includes(id), `Unified skill "${id}" missing from router`);
+    }
+    assert.ok(!ids.includes('planner'), 'planner is not a router skill (its voice routes still work)');
+
+    // End-to-end safe tool execution without an LLM (vitals reads pure local state).
+    const vitals = await rae({ prompt: 'what is my ram usage?' });
+    assert.equal(vitals.ok, true);
+    assert.equal(vitals.skill, 'vitals');
+    assert.ok(typeof vitals.model === 'string' && vitals.model.length > 0);
+    assert.ok(typeof vitals.ms === 'number');
+    assert.ok(Array.isArray(vitals.tool));
+    assert.ok(vitals.tool.length === 0 || vitals.tool.every((t) => t.tool && t.model && typeof t.ms === 'number'));
+
+    // Opensky without the CLI installed returns an honest local result (no LLM, no subprocess).
+    const osRes = await rae({ prompt: 'open the downloads folder' });
+    assert.equal(osRes.ok, true);
+    assert.equal(osRes.skill, 'opensky_task');
+    assert.ok(typeof osRes.text === 'string' && osRes.text.length > 0);
   });
 
   await test('Firewall blocks extensions/ and persists safe prefs', async () => {

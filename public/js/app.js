@@ -8,9 +8,10 @@ import { speak, cut, setSpeechCallbacks, setMuted, isMuted, setDspEnabled, FINIS
 import { matchRoute, isInterrupt } from './routes.js';
 import { inspectScreen, inspectCamera } from './eyes.js';
 import {
-  closeCard, undoClipboard, showMemoryCard, showRememberForm,
+  closeCard, undoClipboard, showMemoryCard,
   showClipboardCard, showFeedsCard, showInvoicesCard, showCompareCard,
-  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, showSkillsCard, showEvolveCard, esc,
+  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, showEvolveCard, esc,
+  showOpenskyTaskCard, showRunnerApprovalCard, showEvolveApprovalCard, showToolResultCard,
 } from './cards.js';
 import { startGestures, stopGestures } from './gestures.js';
 
@@ -115,8 +116,8 @@ function appendFeed(role, text, meta = '') {
   while (feedList.children.length > 60) feedList.lastElementChild.remove();
 }
 
-function reply(text, { model = '', ms = null, error = false } = {}) {
-  const meta = [model, ms !== null ? `${ms} ms` : ''].filter(Boolean).join(' · ');
+function reply(text, { model = '', ms = null, skill = '', error = false } = {}) {
+  const meta = [skill, model, ms !== null ? `${ms} ms` : ''].filter(Boolean).join(' · ');
   if (model) setModelReceipt(meta || model);
   appendFeed(error ? 'error' : 'assistant', text, meta);
   showCaption(text);
@@ -310,7 +311,7 @@ async function ask(rawText) {
   // Response-first priority: instant natural ack so you never stare at silence!
   const lowProbe = text.toLowerCase();
   const isOpenskyLike = /\b(open|launch|click|scroll|type|folder|downloads|documents|desktop|notepad|calculator|opensky)\b/i.test(lowProbe);
-  const isToolLike = /\b(github|repo|news|headline|feed|ram|cpu|vitals|remember|note|memory|sim|invoice)\b/i.test(lowProbe);
+  const isToolLike = /\b(github|repo|repos|news|headline|headlines|feed|feeds|ram|cpu|vitals|remember|note|memory|memories|sim|simulation|build|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve|compare|brain|screen|camera|clipboard)\b/i.test(lowProbe);
   const immediateAck = isOpenskyLike && _openskyAuto
     ? pick(FILLER_OPENSKY)
     : (isToolLike ? pick(FILLER_TOOL) : null);
@@ -334,7 +335,7 @@ async function ask(rawText) {
   }
 
   // True SSE streaming path for fast conversational questions; tool router handles tool-hint prompts!
-  const needsToolRouter = /\b(github|repo|repos|news|headline|headlines|briefing|feed|feeds|ram|cpu|vital|vitals|spec|specs|remember|memory|memories|note|notes|vault|sim|simulation|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve)\b/i.test(lowProbe);
+  const needsToolRouter = /\b(github|repo|repos|news|headline|headlines|briefing|feed|feeds|ram|cpu|vital|vitals|spec|specs|remember|memory|memories|note|notes|vault|sim|simulation|build|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve|compare|brain|screen|camera|clipboard)\b/i.test(lowProbe);
 
   setStatus('thinking', 'THINKING', 0.4);
   try {
@@ -405,16 +406,49 @@ async function ask(rawText) {
     _history.push({ role: 'user', content: text }, { role: 'assistant', content: data.text });
     if (_history.length > 20) _history = _history.slice(-20);
     if (ackSpoken) cut();
-    reply(data.text, { model: data.model, ms: data.ms });
-    // If N.O.V.A.'s Skill Router picked an approval-gated or planner tool, open its card right away!
-    if (data.pendingAction?.type === 'opensky') {
-      showOpenskyCard(data.pendingAction.request || text);
-    } else if (data.pendingAction?.type === 'runner') {
-      showRunnerCard(null);
-    } else if (data.pendingAction?.type === 'planner') {
-      showPlannerCard(data.pendingAction.goal || text);
-    } else if (data.pendingAction?.type === 'evolve') {
-      showEvolveCard(data.pendingAction.goal || text);
+
+    // One-shot ephemeral client capture/help (screen / camera / clipboard) — never saved to disk or history.
+    if (data.clientAction === 'eyes_screen') {
+      setStatus('thinking', 'INSPECTING');
+      const out = await inspectScreen(text);
+      setStatus('idle', 'STANDBY');
+      if (out.ok) reply(out.text, { model: out.model, ms: out.ms, skill: 'Eyes: Screen' });
+      else reply(out.error || 'Could not inspect screen.', { error: true });
+      return;
+    }
+    if (data.clientAction === 'eyes_camera') {
+      setStatus('thinking', 'INSPECTING');
+      const out = await inspectCamera(text);
+      setStatus('idle', 'STANDBY');
+      if (out.ok) reply(out.text, { model: out.model, ms: out.ms, skill: 'Eyes: Camera' });
+      else reply(out.error || 'Could not inspect camera.', { error: true });
+      return;
+    }
+    if (data.clientAction === 'clipboard') {
+      showClipboardCard((m) => showCaption(m));
+      return;
+    }
+
+    reply(data.text, { model: data.model, ms: data.ms, skill: data.skillName });
+
+    // Inline approval cards inside the single active result area — no separate menu or chatbox.
+    if (data.pendingApproval?.type === 'opensky') {
+      showOpenskyTaskCard(data.pendingApproval.request || text);
+    } else if (data.pendingApproval?.type === 'runner') {
+      showRunnerApprovalCard(data.pendingApproval);
+    } else if (data.pendingApproval?.type === 'evolve') {
+      showEvolveApprovalCard(data.pendingApproval);
+    }
+
+    // Inline rich result cards: github repos, sim link, invoice link, brain scoreboard.
+    else if (data.data?.kind === 'github') {
+      showToolResultCard('github', data.data);
+    } else if (data.data?.kind === 'sim') {
+      showToolResultCard('sim', data.data);
+    } else if (data.data?.kind === 'invoice') {
+      showToolResultCard('invoice', data.data);
+    } else if (Array.isArray(data.results)) {
+      showToolResultCard('compare', { prompt: text, results: data.results });
     }
   } catch (err) {
     clearTimeout(fillerTimer);
@@ -600,32 +634,6 @@ gestureBtn.addEventListener('click', async () => {
       showCaption('Hand gestures need webcam permission.');
     }
   }
-});
-
-document.querySelectorAll('[data-action]').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const a = btn.dataset.action;
-    menuDrawer.classList.remove('open');
-    if (a === 'dive') return postStage({ dive: true });
-    if (a === 'remember') return showRememberForm(saveMemory);
-    if (a === 'sim') return window.open('/sim', '_blank', 'noopener');
-    if (a === 'eyes-screen') return ask('inspect my screen');
-    if (a === 'eyes-cam') return ask('look through my camera');
-    if (a === 'clip') return showClipboardCard((m) => showCaption(m));
-    if (a === 'feeds') return showFeedsCard();
-    if (a === 'invoices') return showInvoicesCard();
-    if (a === 'compare') return showCompareCard(_config?.brains || []);
-    if (a === 'hands') return showHandsCard();
-    if (a === 'scout') return showScoutCard('');
-    if (a === 'evolve') return showEvolveCard('');
-    if (a === 'skills') return showSkillsCard();
-    if (a === 'opensky') return showOpenskyCard('');
-    if (a === 'planner') return showPlannerCard('');
-    if (a === 'runner') return showRunnerCard(null);
-    if (a === 'puzzle') return window.open('/puzzle', '_blank', 'noopener');
-    if (a === 'vitals') return showVitalsCard();
-    if (a === 'help') return showHelpCard();
-  });
 });
 
 // Listen for clicks inside Orb / Humanoid iframes (Memory Orb cards)
