@@ -277,6 +277,36 @@ try {
     assert.equal(fastSelectSkill('tell me a short joke'), null);
   });
 
+  await test('Firewall blocks extensions/ and persists safe prefs', async () => {
+    const extRes = await fetch(`${base}/extensions/opensky/package.json`);
+    assert.equal(extRes.status, 403);
+    const pr = await fetch(`${base}/api/prefs`);
+    assert.equal(pr.status, 200);
+    const prefs = await pr.json();
+    assert.equal(typeof prefs.openskyAutoRun, 'boolean');
+    assert.equal(typeof prefs.projectorMode, 'boolean');
+  });
+
+  await test('Self-Evolve Studio blocks protected files and unapproved applies', async () => {
+    const { validateEditablePath } = await import('./lib/evolve.mjs');
+    assert.equal(validateEditablePath('config.json').ok, false);
+    assert.equal(validateEditablePath('.env').ok, false);
+    assert.equal(validateEditablePath('lib/config.mjs').ok, false);
+    assert.equal(validateEditablePath('lib/evolve.mjs').ok, false);
+    assert.equal(validateEditablePath('preflight.mjs').ok, false);
+    assert.equal(validateEditablePath('../outside.js').ok, false);
+    assert.equal(validateEditablePath('lib/feeds.mjs').ok, true);
+
+    const listRes = await fetch(`${base}/api/evolve`);
+    assert.equal(listRes.status, 200);
+    const unapproved = await fetch(`${base}/api/evolve/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'fake', approved: false }),
+    });
+    assert.equal(unapproved.status, 403);
+  });
+
   await test('Deterministic bare-phrase routes match cleanly', async () => {
     const { matchRoute } = await import('./public/js/routes.js');
     assert.equal(matchRoute('stop').type, 'interrupt');

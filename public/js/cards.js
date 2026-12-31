@@ -684,6 +684,111 @@ export async function showSkillsCard() {
   `);
 }
 
+export async function showEvolveCard(initialGoal = '') {
+  const data = await (await fetch('/api/evolve')).json();
+  const fileOpts = (data.files || []).map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+  openCard('SELF-EVOLVE STUDIO (APPROVAL + AUTO-ROLLBACK)', `
+    <div class="warn-banner">Drafts strict <code>{find, replace}</code> patches using your smartest brain + <code>AGENTS.md</code> laws. Protected secrets/configs can never be edited. Every applied patch runs <strong>preflight.mjs</strong> and <strong>auto-rolls back</strong> on failure.</div>
+    <label class="field-label">TARGET FILE</label>
+    <select id="evFile" class="drawer-select">${fileOpts}</select>
+    <label class="field-label">IMPROVEMENT OR FEATURE GOAL</label>
+    <textarea id="evGoal" class="field-area" placeholder="e.g. Make the greeting slightly wittier, or add a small helper function…">${esc(initialGoal)}</textarea>
+    <div class="btn-row">
+      <button id="evDraftBtn" class="btn-primary" type="button">Draft Patch</button>
+    </div>
+    <div id="evMsg" class="muted" style="margin:8px 0;"></div>
+    <div class="field-label" style="margin-top:12px;">PATCH QUEUE &amp; DIFFS</div>
+    <div id="evList" class="muted">Loading…</div>
+  `);
+
+  const msgEl = bodyEl().querySelector('#evMsg');
+  const listEl = bodyEl().querySelector('#evList');
+
+  async function refresh() {
+    const { proposals = [] } = await (await fetch('/api/evolve')).json();
+    if (!proposals.length) {
+      listEl.innerHTML = '<div class="muted">No code patch proposals yet.</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const p of proposals) {
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      const color = p.status === 'applied' ? 'var(--ok)' : (p.status === 'pending' ? '#f59e0b' : 'var(--danger)');
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
+          <strong style="font-family:var(--mono);font-size:11.5px;">${esc(p.file)}</strong>
+          <span class="muted" style="color:${color};">${esc(p.status.toUpperCase())} &middot; ${esc(p.model)}</span>
+        </div>
+        <div style="font-size:12px;margin:4px 0;">${esc(p.summary || p.goal)}</div>
+        <pre class="diff-box">${esc(p.diff)}</pre>
+        ${p.status === 'pending' ? `
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn-primary btn-apply" type="button">Apply Patch (Auto-Verify)</button>
+            <button class="btn-ghost btn-reject" type="button">Reject</button>
+          </div>` : ''}
+        ${p.status === 'applied' && p.backupFile ? `
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn-ghost btn-rollback" type="button">Rollback Backup</button>
+          </div>` : ''}
+        ${p.preflightOutput ? `<pre class="diff-box" style="max-height:110px;color:var(--text-2);">${esc(p.preflightOutput)}</pre>` : ''}
+      `;
+      if (p.status === 'pending') {
+        card.querySelector('.btn-apply').onclick = async () => {
+          msgEl.textContent = 'Backing up, applying patch, and running preflight.mjs…';
+          const ar = await fetch('/api/evolve/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: p.id, approved: true }),
+          });
+          const aj = await ar.json();
+          msgEl.textContent = aj.ok ? 'Applied & verified! Restart server if backend file changed.' : (aj.error || 'Failed.');
+          refresh();
+        };
+        card.querySelector('.btn-reject').onclick = async () => {
+          await fetch('/api/evolve/reject', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: p.id }),
+          });
+          msgEl.textContent = 'Proposal rejected — no files touched.';
+          refresh();
+        };
+      }
+      if (p.status === 'applied' && p.backupFile) {
+        card.querySelector('.btn-rollback')?.addEventListener('click', async () => {
+          const rr = await fetch('/api/evolve/rollback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: p.id }),
+          });
+          const rj = await rr.json();
+          msgEl.textContent = rj.ok ? 'Rolled back cleanly to backup.' : (rj.error || 'Rollback failed.');
+          refresh();
+        });
+      }
+      listEl.append(card);
+    }
+  }
+
+  bodyEl().querySelector('#evDraftBtn').onclick = async () => {
+    const file = bodyEl().querySelector('#evFile').value;
+    const goal = bodyEl().querySelector('#evGoal').value.trim();
+    if (!goal) return;
+    msgEl.textContent = 'Drafting validated patch with smartest brain…';
+    const r = await fetch('/api/evolve/propose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file, goal }),
+    });
+    const j = await r.json();
+    msgEl.textContent = j.ok ? `Draft ready (${j.proposal.model}, ${j.proposal.ms} ms). Review diff before applying.` : (j.error || 'Draft failed.');
+    refresh();
+  };
+
+  await refresh();
+}
+
 export function showHelpCard() {
   openCard('VOICE COMMANDS & ARCHITECTURE', `
     <p style="margin-top:0;">Zero keyboard shortcuts by design — control everything by voice, text, mouse, or hand gestures.</p>

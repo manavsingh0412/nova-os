@@ -22,6 +22,39 @@ body.pal-ultron {
   --accent-2: #ff8a3d;
 }
 
+/* Projector Mode: crisp larger typography + higher contrast for wall viewing */
+body.projector-mode #captionStrip {
+  font-size: 20px;
+  max-width: min(980px, calc(100vw - 48px));
+  padding: 12px 22px;
+  background: rgba(5, 7, 10, 0.88);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+body.projector-mode #commandBar {
+  width: min(760px, calc(100vw - 40px));
+  height: 58px;
+}
+body.projector-mode #promptInput { font-size: 17px; }
+body.projector-mode .pill { height: 38px; font-size: 12.5px; }
+body.projector-mode .chip-mono { font-size: 12px; }
+body.projector-mode #hudTop, body.projector-mode #hudTopRight { transition: opacity 0.4s ease; }
+body.projector-mode.hud-dim #hudTop, body.projector-mode.hud-dim #hudTopRight { opacity: 0.22; }
+body.projector-mode.hud-dim #hudTop:hover, body.projector-mode.hud-dim #hudTopRight:hover { opacity: 1; }
+
+.diff-box {
+  margin: 8px 0 0;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #06080c;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 * { box-sizing: border-box; }
 html, body {
   margin: 0;

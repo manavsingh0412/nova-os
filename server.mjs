@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { ROOT, loadConfig, getConfig, getPublicConfig, scrubSecrets } from './lib/config.mjs';
-import { askBrain, getActiveBrainId, switchBrain, resetBrainToBoot, getBrainSpec, setSelfInfoProvider } from './lib/brain.mjs';
+import { askBrain, askBrainStream, getActiveBrainId, switchBrain, resetBrainToBoot, getBrainSpec, setSelfInfoProvider } from './lib/brain.mjs';
 import { reindexNotes, listMemories, addNote, searchNotes, deleteNote, getGraphData } from './lib/memory.mjs';
 import { SIM_CSP, listSims, getSim, findSimByQuery, saveSim, deleteSim, buildSimWithBrain, editSimWithBrain, wrapSimHtml } from './lib/simlab.mjs';
 import { fetchAllFeeds, loadFeedSources } from './lib/feeds.mjs';
@@ -15,10 +15,14 @@ import { listProposals as listRunnerProposals, proposeCommand, denyProposal, app
 import { createPlan, executePlan } from './lib/planner.mjs';
 import { getOpenskyStatus, setOpenskyAutoRun, launchOpenskyDesktop, runOpenskyTask, cancelOpenskyTask } from './lib/opensky.mjs';
 import { listSkills, routeAndExecute } from './lib/skills.mjs';
+import { loadPrefs, getPrefs, updatePrefs } from './lib/prefs.mjs';
+import { listEditableFiles, listEvolveProposals, proposeSelfEdit, applyEvolveProposal, rejectEvolveProposal, rollbackEvolveProposal } from './lib/evolve.mjs';
 
 loadConfig();
+loadPrefs();
 reindexNotes();
 resetBrainToBoot();
+setOpenskyAutoRun(getPrefs().openskyAutoRun);
 
 // Give N.O.V.A. live, honest awareness of its own installed modules (including Opensky!).
 setSelfInfoProvider(() => {
@@ -494,9 +498,87 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, getOpenskyStatus());
   }
 
+  if (method === 'GET' && p === '/api/prefs') {
+    return sendJson(res, 200, getPrefs());
+  }
+
+  if (method === 'POST' && p === '/api/prefs') {
+    const body = await readBody(req);
+    const prefs = updatePrefs(body || {});
+    if (typeof body.openskyAutoRun === 'boolean') setOpenskyAutoRun(prefs.openskyAutoRun);
+    return sendJson(res, 200, { ok: true, prefs });
+  }
+
+  // True SSE streaming chat endpoint (falls back to tool router when message needs a tool!)
+  if (method === 'POST' && p === '/api/chat/stream') {
+    const body = await readBody(req);
+    const prompt = String(body.prompt || body.message || '').trim();
+    if (!prompt) return sendJson(res, 400, { ok: false, error: 'Prompt is empty.' });
+    const history = Array.isArray(body.history)
+      ? body.history.slice(-10).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+      : [];
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const emit = (obj) => {
+      try { res.write(`data: ${JSON.stringify(obj)}\n\n`); } catch {}
+    };
+    const messages = history.length ? [...history, { role: 'user', content: prompt }] : null;
+    const out = await askBrainStream({
+      prompt,
+      messages,
+      brainId: body.brainId || null,
+      toneOverride: typeof body.toneOverride === 'string' ? body.toneOverride.slice(0, 160) : '',
+      onDelta: (delta) => emit({ type: 'delta', delta }),
+    });
+    emit({ type: 'done', ...out });
+    return res.end();
+  }
+
+  // Self-Evolve Studio (approval-gated code improver with automatic backup + preflight auto-rollback)
+  if (method === 'GET' && p === '/api/evolve') {
+    return sendJson(res, 200, { files: listEditableFiles(), proposals: listEvolveProposals() });
+  }
+
+  if (method === 'POST' && p === '/api/evolve/propose') {
+    const body = await readBody(req);
+    const out = await proposeSelfEdit({
+      file: body.file || '',
+      goal: body.goal || '',
+      brainId: body.brainId || null,
+      lastError: body.lastError || '',
+    });
+    return sendJson(res, out.ok ? 201 : 400, out);
+  }
+
+  if (method === 'POST' && p === '/api/evolve/apply') {
+    const body = await readBody(req);
+    if (body.approved !== true) {
+      return sendJson(res, 403, { ok: false, error: 'Explicit approval flag required before modifying code.' });
+    }
+    const out = await applyEvolveProposal(String(body.id || ''), { runVerify: body.runVerify !== false });
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (method === 'POST' && p === '/api/evolve/reject') {
+    const body = await readBody(req);
+    const out = rejectEvolveProposal(String(body.id || ''));
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (method === 'POST' && p === '/api/evolve/rollback') {
+    const body = await readBody(req);
+    const out = rollbackEvolveProposal(String(body.id || ''));
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
   if (method === 'POST' && p === '/api/opensky/mode') {
     const body = await readBody(req);
     const autoRun = setOpenskyAutoRun(body.autoRun);
+    updatePrefs({ openskyAutoRun: autoRun });
     return sendJson(res, 200, { ok: true, autoRun });
   }
 

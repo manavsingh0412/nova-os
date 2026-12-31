@@ -10,7 +10,7 @@ import { inspectScreen, inspectCamera } from './eyes.js';
 import {
   closeCard, undoClipboard, showMemoryCard, showRememberForm,
   showClipboardCard, showFeedsCard, showInvoicesCard, showCompareCard,
-  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, showSkillsCard, esc,
+  showHandsCard, showVitalsCard, showHelpCard, showScoutCard, showRunnerCard, showPlannerCard, showOpenskyCard, showSkillsCard, showEvolveCard, esc,
 } from './cards.js';
 import { startGestures, stopGestures } from './gestures.js';
 
@@ -31,7 +31,42 @@ const brainHint = document.getElementById('brainHint');
 const dspToggleBtn = document.getElementById('dspToggleBtn');
 const muteToggleBtn = document.getElementById('muteToggleBtn');
 const openskyAutoBtn = document.getElementById('openskyAutoBtn');
+const projectorBtn = document.getElementById('projectorBtn');
 let _openskyAuto = false;
+let _projectorMode = false;
+let _hudIdleTimer = null;
+
+function savePref(patch) {
+  fetch('/api/prefs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  }).catch(() => {});
+}
+
+function applyProjectorMode(on) {
+  _projectorMode = Boolean(on);
+  document.body.classList.toggle('projector-mode', _projectorMode);
+  if (projectorBtn) projectorBtn.textContent = `Projector Mode: ${_projectorMode ? 'ON' : 'OFF'}`;
+  if (!_projectorMode) {
+    document.body.classList.remove('hud-dim');
+    clearTimeout(_hudIdleTimer);
+  } else {
+    bumpHudIdle();
+  }
+}
+
+function bumpHudIdle() {
+  if (!_projectorMode) return;
+  document.body.classList.remove('hud-dim');
+  clearTimeout(_hudIdleTimer);
+  _hudIdleTimer = setTimeout(() => {
+    if (_projectorMode && !menuDrawer.classList.contains('open') && !feedDrawer.classList.contains('open')) {
+      document.body.classList.add('hud-dim');
+    }
+  }, 6000);
+}
+addEventListener('pointermove', bumpHudIdle, { passive: true });
 
 const FILLER_THINK = ['Hold on, checking on that.', 'Give me a second.', 'One sec, let me think.'];
 const FILLER_TOOL = ['Yo, hold up — let me check.', 'On it, pulling that up.', 'Give me one sec, checking now.'];
@@ -89,21 +124,23 @@ function reply(text, { model = '', ms = null, error = false } = {}) {
   if (!error) speak(text);
 }
 
-function switchStage(next) {
+function switchStage(next, persist = true) {
   _stage = next === 'sentinel' ? 'sentinel' : 'orb';
   stageFrame.src = _stage === 'sentinel' ? '/sentinel/index.html' : '/orb/index.html';
   document.querySelectorAll('[data-stage]').forEach((b) => b.classList.toggle('active', b.dataset.stage === _stage));
   stageFrame.addEventListener('load', () => {
     postStage({ palette: _palette, memories: _memories, state: 'idle' });
   }, { once: true });
+  if (persist) savePref({ stage: _stage });
 }
 
-function switchPalette(pal) {
+function switchPalette(pal, persist = true) {
   _palette = pal === 'ultron' ? 'ultron' : 'jarvis';
   document.body.classList.toggle('pal-ultron', _palette === 'ultron');
   document.body.classList.toggle('pal-jarvis', _palette === 'jarvis');
   document.querySelectorAll('[data-pal]').forEach((b) => b.classList.toggle('active', b.dataset.pal === _palette));
   postStage({ palette: _palette });
+  if (persist) savePref({ palette: _palette });
 }
 
 async function refreshConfig() {
@@ -257,6 +294,8 @@ async function ask(rawText) {
         return;
       case 'open_scout':
         return showScoutCard(route.query || '');
+      case 'open_evolve':
+        return showEvolveCard(route.goal || '');
       case 'open_opensky':
         return showOpenskyCard(route.request || '');
       case 'open_planner':
@@ -294,9 +333,59 @@ async function ask(rawText) {
     }, 1050);
   }
 
-  // Fallback to single-door Skill & Tool Router via /api/chat
+  // True SSE streaming path for fast conversational questions; tool router handles tool-hint prompts!
+  const needsToolRouter = /\b(github|repo|repos|news|headline|headlines|briefing|feed|feeds|ram|cpu|vital|vitals|spec|specs|remember|memory|memories|note|notes|vault|sim|simulation|invoice|invoices|billing|install|clone|npm|pip|python|git|open|launch|click|type|scroll|folder|downloads|documents|desktop|pictures|app|window|opensky|plan|steps|improve|upgrade|refactor|rewrite|evolve)\b/i.test(lowProbe);
+
   setStatus('thinking', 'THINKING', 0.4);
   try {
+    if (!needsToolRouter && window.ReadableStream) {
+      const sr = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text, history: _history.slice(-8) }),
+      });
+      if (sr.ok && sr.body) {
+        const reader = sr.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        let liveText = '';
+        let doneData = null;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf('\n')) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            let ev;
+            try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+            if (ev.type === 'delta' && ev.delta) {
+              clearTimeout(fillerTimer);
+              if (!liveText && ackSpoken) cut();
+              liveText += ev.delta;
+              showCaption(liveText, 12000);
+            } else if (ev.type === 'done') {
+              doneData = ev;
+            }
+          }
+        }
+        clearTimeout(fillerTimer);
+        setStatus('idle', 'STANDBY', 0);
+        if (doneData && doneData.ok) {
+          _history.push({ role: 'user', content: text }, { role: 'assistant', content: doneData.text });
+          if (_history.length > 20) _history = _history.slice(-20);
+          reply(doneData.text, { model: doneData.model, ms: doneData.ms });
+          return;
+        }
+        if (doneData && !doneData.ok) {
+          reply(doneData.error || 'The brain could not respond right now.', { model: doneData.model, ms: doneData.ms, error: true });
+          return;
+        }
+      }
+    }
+
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -315,6 +404,7 @@ async function ask(rawText) {
     }
     _history.push({ role: 'user', content: text }, { role: 'assistant', content: data.text });
     if (_history.length > 20) _history = _history.slice(-20);
+    if (ackSpoken) cut();
     reply(data.text, { model: data.model, ms: data.ms });
     // If N.O.V.A.'s Skill Router picked an approval-gated or planner tool, open its card right away!
     if (data.pendingAction?.type === 'opensky') {
@@ -323,6 +413,8 @@ async function ask(rawText) {
       showRunnerCard(null);
     } else if (data.pendingAction?.type === 'planner') {
       showPlannerCard(data.pendingAction.goal || text);
+    } else if (data.pendingAction?.type === 'evolve') {
+      showEvolveCard(data.pendingAction.goal || text);
     }
   } catch (err) {
     clearTimeout(fillerTimer);
@@ -463,11 +555,18 @@ dspToggleBtn.addEventListener('click', () => {
   _dspOn = !_dspOn;
   setDspEnabled(_dspOn);
   dspToggleBtn.textContent = `N.O.V.A. Voice DSP: ${_dspOn ? 'ON' : 'OFF'}`;
+  savePref({ dspEnabled: _dspOn });
 });
 
 muteToggleBtn.addEventListener('click', () => {
   setMuted(!isMuted());
   muteToggleBtn.textContent = `Audio Output: ${isMuted() ? 'MUTED' : 'ON'}`;
+  savePref({ muted: isMuted() });
+});
+
+projectorBtn?.addEventListener('click', () => {
+  applyProjectorMode(!_projectorMode);
+  savePref({ projectorMode: _projectorMode });
 });
 
 openskyAutoBtn?.addEventListener('click', async () => {
@@ -518,6 +617,7 @@ document.querySelectorAll('[data-action]').forEach((btn) => {
     if (a === 'compare') return showCompareCard(_config?.brains || []);
     if (a === 'hands') return showHandsCard();
     if (a === 'scout') return showScoutCard('');
+    if (a === 'evolve') return showEvolveCard('');
     if (a === 'skills') return showSkillsCard();
     if (a === 'opensky') return showOpenskyCard('');
     if (a === 'planner') return showPlannerCard('');
@@ -541,8 +641,16 @@ addEventListener('message', (e) => {
   await refreshConfig();
   await refreshMemories();
   try {
-    const os = await (await fetch('/api/opensky')).json();
-    _openskyAuto = Boolean(os.autoRun);
+    const prefs = await (await fetch('/api/prefs')).json();
+    if (prefs.stage && prefs.stage !== _stage) switchStage(prefs.stage, false);
+    if (prefs.palette && prefs.palette !== _palette) switchPalette(prefs.palette, false);
+    if (typeof prefs.dspEnabled === 'boolean') {
+      _dspOn = prefs.dspEnabled;
+      setDspEnabled(_dspOn);
+      dspToggleBtn.textContent = `N.O.V.A. Voice DSP: ${_dspOn ? 'ON' : 'OFF'}`;
+    }
+    if (typeof prefs.projectorMode === 'boolean') applyProjectorMode(prefs.projectorMode);
+    _openskyAuto = Boolean(prefs.openskyAutoRun);
     if (openskyAutoBtn) openskyAutoBtn.textContent = `Opensky Auto-Run: ${_openskyAuto ? 'ON' : 'OFF'}`;
   } catch {}
   stageFrame.addEventListener('load', () => {
